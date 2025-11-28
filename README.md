@@ -1,254 +1,118 @@
-# LICENSE #
-This software is open source software licensed under GPL3, as found in
-the COPYING file.
+# Noggit 3 - SVGA3D Compatible Build
 
-# DISCORD #
-You can follow Noggit's development and get the latest build here: https://discord.com/invite/UbdFHyM
+This branch contains patches to make Noggit 3 work on systems with limited OpenGL extension support, specifically targeting **Windows 11 ARM running in VMware** with SVGA3D virtual graphics.
 
-# SCRIPTING #
-Noggit can be scripted using the Lua (5.1) programming language. See the [scripting documentation](scripts/docs/README.md).
+## The Problem
 
-# BUILDING #
-This project requires CMake to be built. It also requires the
-following libraries:
+When running Noggit 3 on Windows 11 ARM in VMware Fusion/Workstation, the application crashes with OpenGL extension errors:
+- `GL_ARB_shader_draw_parameters` unsupported
+- `GL_ARB_bindless_texture` unsupported
 
-* OpenGL
-* Qt 5
+VMware's SVGA3D virtual GPU advertises OpenGL 4.3 support but lacks several modern extensions that Noggit originally required. These are performance optimization extensions that aren't technically essential for core functionality...If you don't mind 3 FPS...
 
-Further following libraries are required for MySQL GUID Storage builds:
+## The Solution
 
-* LibMySQL
-* MySQLCPPConn
+### 1. Liquid Shader Fix (`src/glsl/liquid_vert.glsl`)
 
-The following libraries are automatically installed:
-* StormLib (by Ladislav Zezula)
-* FastNoise2 (scripting only)
-* sol2 (scripting only)
-* lodepng (scripting only)
-* nlohmann/json (scripting only)
-
-## Windows ##
-Text in `<brackets>` below are up to your choice but shall be replaced
-with the same choice every time the same text is contained.
-
-### MSVC++ ###
-Any recent version of Microsoft Visual C++ should work. Be sure to
-remember which version you chose as later on you will have to pick
-corresponding versions for other dependencies.
-
-### CMake ###
-Any recent CMake version >= 3.18 should work. Just take the latest.
-
-### Qt5 ###
-Install Qt5 to `<Qt-install>`
-
-The recommended Qt version for noggit is 5.9, which can be downloaded from https://download.qt.io/new_archive/qt/5.9/5.9.9//qt-opensource-windows-x86-5.9.9.exe.
-
-If you want to try a newer version, you can download the online installer from https://www.qt.io/download-open-source/#section-2.
-
-Note that during installation you only need **one** version of Qt and
-also only **one** compiler version. If download size is noticably large
-(more than a few hundred MB), you're probably downloading way too much.
-
-### LuaJIT ###
-_(Not necessary if disabling `NOGGIT_WITH_SCRIPTING`)_
-* Clone luajit to `<Lua-install>` using git: `git clone https://luajit.org/git/luajit.git`
-* Open up the visual studio command prompt (cmd / powershell does **NOT** work)
-  * The program is usually called something like "x64 Native Tools Command Prompt for VS 20xx"
-  * Usually enough to search for "x64 native" in the windows start menu
-  * It will open a command prompt that looks like the normal windows command prompt, but has a bunch of necessary visual studio variables set.
-* Navigate to the `<Lua-install>/src` (with the visual studio command prompt)
-* Run "msvcbuild.bat" (with the visual studio command prompt)
-* If successful, should give a message similar to `=== Successfully built LuaJIT for Windows/x64 ===`
-
-### Noggit ###
-* open CMake GUI
-* set `CMAKE_PREFIX_PATH` (path) to `"<Qt-install>"`,
-  e.g. `"C:/Qt/5.6/msvc2015"`
-* set `CMAKE_INSTALL_PREFIX` (path) to an empty destination, e.g. 
-  `"C:/Users/blurb/Documents/noggitinstall`
-* set `LUA_INCLUDE_DIR` to `<Lua-install>/src`
-* set `LUA_LIBRARY` to `<Lua-install>/src/lua51.lib`
-* configure, generate
-* open solution with visual studio
-* build ALL_BUILD
-* build INSTALL
-
-To launch noggit you will need the following DLLs from Qt loadable. Install
-them in the system, or copy them from `C:/Qt/X.X/msvcXXXX/bin` into the
-directory containing noggit.exe, i.e. `CMAKE_INSTALL_PREFIX` configured.
-
-* release: Qt5Core, Qt5OpenGL, Qt5Widgets, Qt5Gui
-* debug: Qt5Cored, Qt5OpenGLd, Qt5Widgetsd, Qt5Guid 
-
-* If using scripting, you will also need to copy `<Lua-install>/src/lua51.dll` to `CMAKE_INSTALL_PREFIX`
-
-## Linux ##
-
-These instructions assume a working directory `<Linux-Build>`, for example `/home/myuser/`
-
-### Dependencies ###
-
-On **Ubuntu** you can install the building requirements using:
-
-```bash
-sudo apt install freeglut3-dev qt5-default libsdl2-dev libbz2-dev
+**Changed line 4** from:
+```glsl
+#extension GL_ARB_shader_draw_parameters : require
+```
+to:
+```glsl
+#extension GL_ARB_shader_draw_parameters : enable
 ```
 
-### LuaJIT ###
-
-From `<Linux-Build>`, build luajit using:
-```bash
-git clone https://luajit.org/git/luajit.git
-cd luajit
-make
-sudo make install
-cd ..
+**Added fallback** (lines 35-39):
+```glsl
+#ifdef GL_ARB_shader_draw_parameters
+    draw_id = gl_DrawIDARB;
+#else
+    draw_id = 0; // Fallback for systems without GL_ARB_shader_draw_parameters
+#endif
 ```
 
-`<Linux-Build>/luajit` should now exist.
+This makes `GL_ARB_shader_draw_parameters` optional instead of required. When unavailable, all liquid layers use index 0, which may cause visual issues with multiple liquid types on screen but prevents crashes.
 
-### Build Noggit ###
+### 2. Disabled Bindless Textures
 
-From `<Linux-Build>`, clone Noggit3 (change repo as needed):
-```bash
-git clone https://github.com/wowdev/noggit3
+Added CMake option: `-DNOGGIT_BINDLESS_TEXTURES=OFF`
+
+This disables the `GL_ARB_bindless_texture` extension requirement, which is a performance optimization for texture handling.
+
+## Building on Windows ARM
+
+### Prerequisites
+- Windows 11 ARM (physical or VM)
+- Visual Studio 2022 with "Desktop development with C++" and ARM64 tools
+- CMake 3.18+
+- Qt 5.9.9 for Windows x64 (MSVC 2015 or 2017)
+  - Download from: https://download.qt.io/new_archive/qt/5.9/5.9.9/
+
+### Build Steps
+
+1. **Clone this repository**
+```batch
+git clone https://github.com/suprsokr/noggit3.git -b SVGA3D
+cd noggit3
 ```
 
-`<Linux-Build>/noggit3` should now exist.
-
-From `<Linux-Build>`, compile and build using the following commands. 
-Note that `<Linux-Build>` should be written as the **full** path in the commands below.
-For example: `cmake -DLUA_LIBRARIES=/home/myuser/luajit/src/libluajit.so -DLUA_INCLUDE_DIR=/home/myuser/luajit/src ../noggit3`
-
-```bash
-mkdir build
-cd build
-cmake -DLUA_LIBRARIES=<Linux-Build>/luajit/src/libluajit.so -DLUA_INCLUDE_DIR=<Linux-Build>/luajit/src ../noggit3
-make -j $(nproc)
+2. **Configure CMake**
+```batch
+mkdir build-x86
+cd build-x86
+cmake .. -G "Visual Studio 17 2022" -A x64 ^
+  -DCMAKE_PREFIX_PATH="C:/Qt/Qt5.9.9/5.9.9/msvc2015_64" ^
+  -DCMAKE_INSTALL_PREFIX="C:/noggit3-build" ^
+  -DNOGGIT_BINDLESS_TEXTURES=OFF
 ```
 
-Instead of `make -j $(nproc)` you may want to pick a bigger number than
-`$(nproc)`, e.g. the number of `CPU cores * 1.5`.
-
-From `<Linux-Build>/build`, if the build pass correctly without errors, you can install the default lua scripts using:
-```bash
-cp -r ../noggit3/scripts ./bin/scripts
+3. **Build**
+```batch
+cmake --build . --config Release --target noggit
 ```
 
-You can now go into `<Linux-Build>/build/bin` and run noggit.
+4. **Deploy to existing Noggit installation**
 
-Note that `make install` will probably not work.
+Copy the built executable to your existing Noggit folder (which already has the Qt DLLs and data files):
 
-# Building the Scripting documentation #
-To generate the scripting API documentation, install any new version of Node.js and run: 
-
-```
-npm i -g typedoc@0.20.28 typedoc-plugin-markdown@3.5.0 typescript@4.0
+```batch
+copy bin\Release\noggit.exe <your-noggit-folder>\noggit-arm.exe
 ```
 
-Then, enter the "scripting" directory in this repository and run the following commands:
-
-```
-typedoc --disableSources --plugin typedoc-plugin-markdown --hideBreadcrumbs --out docs/api global.d.ts
-rm docs/api/README.md
+For example, if you have the pre-built Noggit in `C:\noggit`, run:
+```batch
+copy bin\Release\noggit.exe C:\noggit\noggit-arm.exe
 ```
 
-# DEVELOPMENT #
-Feel free to ask the owner of the official repository
-(https://github.com/wowdev/noggit3) for write access or
-fork and post a pull request.
-
-There is a bug tracker at https://github.com/wowdev/noggit3/issues which should be used.
-
-Discord, as linked above, may be used for communication.
-
-# CODING GUIDELINES #
-Following is an example for file `src/noggit/ui/foo_ban.hpp`. `.cpp` files
-are similar.
-
-```cpp
-// This file is part of Noggit3, licensed under GNU General Public License (version 3).
- 
-//! \note Include guard shall be using #pragma once
-#pragma once
- 
-//! \note Use fully qualified paths rather than "../relative". Order
-//! includes with own first, then external dependencies, then c++ STL.
-#include <noggit/bar.hpp>
- 
-//! \note Namespaces equal directories. (java style packages.)
-namespace noggit
-{
-  namespace ui
-  {
-    //! \note Lower case, underscore separated.
-    class foo_ban : public QWidget
-    {
-      Q_OBJECT;
- 
-    public:
-      //! \note Long parameter list. Would be more than 80 chars.
-      //! chars. Break with comma in front. Use spaces to be
-      //! aligned below the braces.
-      foo_ban ( type name
-              , type_2 const& name_2
-              , type const& name3
-              )
-        : QWidget (nullptr)
-      //! \note Prefer initialization lists over assignment.
-        , _var (std::move (name))
-      {}
-
-      //! \note Use const where possible. No space between name and
-      //! braces when no arguments are given.
-      void render() const;
- 
-      //! \note If you really need getters and setters, your design
-      //! might be broken. Please avoid them or consider just a
-      //! public data member, or use proper methods with semantics.
-      type const& var() const
-      {
-        return _var;
-      }
-      void var (type var_)
-      {
-        _var = std::move (var_);
-      }
- 
-      //! \note Prefer const where possible. If you need to copy, 
-      //! just take a `T`. Otherwise prefer taking a `T const&`.
-      //! Don't bother when it comes to tiny types.
-      baz_type count_some_numbers ( std::size_t begin
-                                   , std::size_t end
-                                   ) const
-      {
-        bazs_type bazs;
- 
-        //! \note Prefer construction over assignment. Prefer
-        //! preincrement.
-        for (size_t it (begin); it != end; ++it)
-        {
-          bazs.emplace_back (it);
-        }
- 
-        //! \note Prefer STL algorithms over hand written code.
-        assert (!bazs.empty());
-        auto const smallest
-          (std::min_element (bazs.begin(), bazs.end()));
- 
-        return *smallest;
-      }
-
-    private:
-      //! \note Member variables are prefixed with an underscore.
-      type _var;
-      //! \note Typedef when using complex types. Fully qualify
-      //! types.
-      using baz_type = type_2;
-      using bazs_type = std::vector<baz_type>;
-      bazs_type _bazs;
-    }
-  }
-}
+5. **Run Noggit**
+```batch
+cd <your-noggit-folder>
+noggit-arm.exe
 ```
+
+## Performance Notes
+
+- **Bindless textures disabled**: Slightly higher CPU overhead for texture management
+- **Shader draw parameters fallback**: May cause visual artifacts with multiple liquid types
+
+For optimal performance, use native hardware or a system with full OpenGL 4.6+ extension support.
+
+## Testing Environment
+
+Successfully tested on:
+- Windows 11 ARM (Build 26200)
+- VMware Fusion/Workstation with SVGA3D
+- OpenGL 4.3 (Core Profile) Mesa 24.1.0
+- Vendor: VMware, Inc.
+
+## Upstream
+
+Fork: https://github.com/suprsokr/noggit3  
+Based on: https://github.com/wowdev/noggit3
+
+These patches are specific to systems with limited OpenGL extension support and are not intended for upstream merge without conditional compilation guards.
+
+## License
+
+GPL-3.0 (same as upstream Noggit3)

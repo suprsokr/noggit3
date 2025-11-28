@@ -1,7 +1,7 @@
 // This file is part of Noggit3, licensed under GNU General Public License (version 3).
 #version 410 core
 //todo: add fallback in case the extension isn't supported for the user
-#extension GL_ARB_shader_draw_parameters : require
+#extension GL_ARB_shader_draw_parameters : enable
 
 in vec4 position;
 in vec2 tex_coord;
@@ -32,6 +32,10 @@ void main()
   else
   {
     gl_Position = projection * model_view * position;
-    draw_id = gl_DrawIDARB;
+#ifdef GL_ARB_shader_draw_parameters
+        draw_id = gl_DrawIDARB;
+#else
+        draw_id = 0; // Fallback for systems without GL_ARB_shader_draw_parameters
+#endif
   }
 }
