@@ -1,7 +1,7 @@
 // This file is part of Noggit3, licensed under GNU General Public License (version 3).
 #version 410 core
 #ifdef use_bindless
-#extension GL_ARB_bindless_texture : require
+#extension GL_ARB_bindless_texture : enable
 #else
 uniform sampler2DArray array_0;
 uniform sampler2DArray array_1;

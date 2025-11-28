@@ -2,7 +2,7 @@
 #version 410 core
 
 #ifdef use_bindless
-#extension GL_ARB_bindless_texture : require
+#extension GL_ARB_bindless_texture : enable
 #else
 uniform sampler2DArray array_0;
 uniform sampler2DArray array_1;
