@@ -2,6 +2,9 @@
 
 This branch contains patches to build and run Noggit3 natively on macOS ARM64 (M1/M2/M3 Macs).
 
+**GitHub Repository**: https://github.com/suprsokr/noggit3  
+**Branch**: `osx-arm64`
+
 ## The Problem
 
 macOS OpenGL is limited to version 4.1 and has several critical restrictions that prevent the upstream Noggit3 from running:
@@ -122,9 +125,9 @@ xcode-select --install
 ```bash
 # Clone to a LOCAL directory (NOT a network share!)
 cd ~/
-git clone https://github.com/YOUR_FORK/noggit3.git
+git clone https://github.com/suprsokr/noggit3.git
 cd noggit3
-git checkout macOS-ARM64  # or whatever branch name you use
+git checkout osx-arm64
 ```
 
 **⚠️ Important**: Do not build on a network share (e.g., `/Volumes/...`). The build will fail with "Operation not permitted" errors. Always build in a local directory like `~/noggit3`.
